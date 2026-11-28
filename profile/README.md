@@ -42,6 +42,7 @@ connects out to SimpleX relays. That is why running one costs next to nothing: t
 public relays carry the traffic, and the host is just a program and a SQLite file.
 
 - **Channels and categories:** history, edits, reactions and file attachments.
+- **Voice channels:** audio goes directly between members, encrypted end to end.
 - **Roles and permissions:** Discord-style, with per-channel overrides and a rank order.
 - **Moderation:** probation for newcomers, bans, timeouts, reports, an audit log, and a
   lockdown switch for raids.
@@ -77,10 +78,11 @@ Zaun is young and moving fast.
 - **Usable today (pre-1.0):** the game library, and private chat and calls with friends.
 - **Working, still early:** the community protocol, engine and host, tested end to end
   against a real SimpleX relay running locally.
+- **New, still early:** voice channels with end-to-end encrypted, post-quantum audio, and
+  moving a community to a new host without members rejoining.
 - **In progress:**
   - communities inside the app;
-  - voice channels;
-  - moving a community to a new host.
+  - voice calls through TURN relays (calls connect directly for now).
 - **In communities:** channel messages are encrypted on the way to the host, but the host
   can read them. That's what lets one small host serve a large community. Whoever runs the
   host is trusted, and you can always run it yourself.
