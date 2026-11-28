@@ -42,7 +42,8 @@ connects out to SimpleX relays. That is why running one costs next to nothing: t
 public relays carry the traffic, and the host is just a program and a SQLite file.
 
 - **Channels and categories:** history, edits, reactions and file attachments.
-- **Voice channels:** audio goes directly between members, encrypted end to end.
+- **Voice channels:** encrypted end to end, and relayed by default so members never learn
+  each other's IP addresses.
 - **Roles and permissions:** Discord-style, with per-channel overrides and a rank order.
 - **Moderation:** probation for newcomers, bans, timeouts, reports, an audit log, and a
   lockdown switch for raids.
@@ -58,8 +59,10 @@ docker run -d --name zaun-host --restart unless-stopped \
 
 ### 🧩 [zaun-client](https://github.com/zaunchat/zaun-client): build apps and bots
 
-A Rust library for Zaun communities, like discord.js for Zaun: join, post, upload files and
-moderate over post-quantum SimpleX connections, with a local cache and permission checks.
+A Rust library for Zaun communities, like discord.js for Zaun: join, post, upload files,
+moderate and talk in voice channels over post-quantum SimpleX connections, with a local cache
+and permission checks. Bots can play music too: an audio player in the style of
+`@discordjs/voice` plays Opus files directly and anything else through ffmpeg.
 
 ## How it compares
 
@@ -82,7 +85,7 @@ Zaun is young and moving fast.
   moving a community to a new host without members rejoining.
 - **In progress:**
   - communities inside the app;
-  - voice calls through TURN relays (calls connect directly for now).
+  - a JavaScript/WebAssembly build of `zaun-client`.
 - **In communities:** channel messages are encrypted on the way to the host, but the host
   can read them. That's what lets one small host serve a large community. Whoever runs the
   host is trusted, and you can always run it yourself.
