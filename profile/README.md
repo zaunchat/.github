@@ -63,8 +63,8 @@ A Rust library for Zaun communities, like discord.js for Zaun: join, post, uploa
 moderate and talk in voice channels over post-quantum SimpleX connections, with a local cache
 and permission checks. Bots can play music too: an audio player in the style of
 `@discordjs/voice` plays Opus files directly and anything else through ffmpeg. It also comes as
-a JavaScript/WebAssembly package for browsers, Node.js and Bun (voice and file uploads are
-Rust-only for now).
+a JavaScript/WebAssembly package for browsers, Node.js and Bun, with end-to-end encrypted
+voice in Chromium-based browsers.
 
 ## How it compares
 
@@ -87,7 +87,8 @@ Zaun is young and moving fast.
   moving a community to a new host without members rejoining.
 - **In progress:**
   - communities inside the app;
-  - voice and file uploads in the JavaScript build of `zaun-client`.
+  - voice in the JavaScript build of `zaun-client` beyond Chromium: Firefox, Safari and
+    Node.js.
 - **In communities:** channel messages are encrypted on the way to the host, but the host
   can read them. That's what lets one small host serve a large community. Whoever runs the
   host is trusted, and you can always run it yourself.
