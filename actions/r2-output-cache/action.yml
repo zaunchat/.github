@@ -13,7 +13,7 @@ inputs:
     default: restore
   key:
     description: >-
-      The exact key, e.g. `zbot-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(…) }}`.
+      The exact key, e.g. `zbot-<runner.os>-<runner.arch>-<hashFiles(…) of every input>`.
       Stored per repository.
     required: true
   path:
