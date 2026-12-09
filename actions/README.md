@@ -90,3 +90,38 @@ the same repository can write to the cache.
 
 Credentials: an R2 API token with Object Read & Write on `zaunchat-ci-cache` only, as the
 organization secrets `R2_CACHE_ACCESS_KEY_ID` and `R2_CACHE_SECRET_ACCESS_KEY`.
+
+## `r2-output-cache`
+
+Build outputs in R2 under one **exact** key: a restore gets the files saved under that key or
+nothing (there are no fallback keys, so nothing built from other inputs is ever reused), and a
+save stores them only when the key is new. Make the key name every input of the outputs (a
+`hashFiles(…)` of the sources, lockfiles and toolchain file, the runner's OS and architecture,
+and the workflow file when it holds the build commands). The bucket's lifecycle rule deletes
+each object 7 days after it was written. Objects live under `outputs/<owner>/<repo>/`.
+
+```yaml
+- id: wasm
+  uses: zaunchat/.github/actions/r2-output-cache@<sha> # master
+  with:
+    key: examples-${{ hashFiles('examples/**', 'Cargo.lock', 'rust-toolchain.toml') }}
+    path: target/wasm32-wasip2/release/*.wasm
+    account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    access-key-id: ${{ secrets.R2_CACHE_ACCESS_KEY_ID }}
+    secret-access-key: ${{ secrets.R2_CACHE_SECRET_ACCESS_KEY }}
+- if: steps.wasm.outputs.hit != 'true'
+  run: cargo build --release --target wasm32-wasip2 --locked
+- if: steps.wasm.outputs.hit != 'true'
+  uses: zaunchat/.github/actions/r2-output-cache@<sha> # master
+  with:
+    mode: save
+    key: …the same key…
+    path: target/wasm32-wasip2/release/*.wasm
+    …the same credentials…
+```
+
+`path` takes one file, directory or glob per line, relative to the workspace or under `~/`.
+Without credentials, the AWS CLI or zstd it does nothing (`enabled` is false, restores miss).
+It works on Linux and Windows runners (Git Bash). Like `rust-cache-r2`, never use it in a job
+that builds release artifacts or holds release secrets: pull requests from the same repository
+can write to the bucket.

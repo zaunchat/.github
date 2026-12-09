@@ -1,0 +1,139 @@
+name: Output cache on R2
+description: >-
+  Restores or saves files under one exact key in Cloudflare R2: build outputs whose inputs
+  the key names in full (a hash of the sources, the lockfiles, the toolchain). There are no
+  fallback keys, so a restore gets the outputs of exactly these inputs or nothing, and the
+  bucket deletes every object 7 days after it was written. Without credentials (a fork's
+  pull request, Dependabot) or the AWS CLI it does nothing: restores miss, saves are skipped.
+  Never use it where a release artifact is built: pull requests from the same repository can
+  write to the bucket.
+inputs:
+  mode:
+    description: restore or save
+    default: restore
+  key:
+    description: >-
+      The exact key, e.g. `zbot-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(…) }}`.
+      Stored per repository.
+    required: true
+  path:
+    description: >-
+      Files or directories, one per line, relative to the workspace or starting with `~/`.
+      Globs are expanded when saving.
+    required: true
+  account-id:
+    description: The Cloudflare account (vars.CLOUDFLARE_ACCOUNT_ID)
+    required: true
+  access-key-id:
+    description: R2 access key id (secrets.R2_CACHE_ACCESS_KEY_ID)
+    default: ""
+  secret-access-key:
+    description: R2 secret access key (secrets.R2_CACHE_SECRET_ACCESS_KEY)
+    default: ""
+  bucket:
+    description: The R2 bucket
+    default: zaunchat-ci-cache
+  prefix:
+    description: Key prefix inside the bucket (the repository's name is added after it)
+    default: outputs/
+outputs:
+  hit:
+    description: true when a restore found the key (always false for a save)
+    value: ${{ steps.run.outputs.hit }}
+  enabled:
+    description: true when the cache can be used here (credentials, the AWS CLI and zstd)
+    value: ${{ steps.run.outputs.enabled }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        KEY: ${{ inputs.key }}
+        PATHS: ${{ inputs.path }}
+        ACCOUNT: ${{ inputs.account-id }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.access-key-id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.secret-access-key }}
+        BUCKET: ${{ inputs.bucket }}
+        PREFIX: ${{ inputs.prefix }}
+        AWS_DEFAULT_REGION: auto
+        # R2 doesn't take the CRC checksums the AWS CLI adds by default since 2.23.
+        AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        AWS_EC2_METADATA_DISABLED: "true"
+        # Git Bash on Windows: hand native tools (aws, zstd) their arguments untouched.
+        MSYS_NO_PATHCONV: "1"
+      run: |
+        set -euo pipefail
+        echo "hit=false" >> "$GITHUB_OUTPUT"
+        case "$MODE" in restore | save) ;; *) echo "::error::mode must be restore or save, not $MODE"; exit 1 ;; esac
+        [[ "$KEY" =~ ^[A-Za-z0-9._+=-]+$ ]] || { echo "::error::The key may hold only letters, digits and . _ + = -: $KEY"; exit 1; }
+        if [[ -z "$AWS_SECRET_ACCESS_KEY" || -z "$AWS_ACCESS_KEY_ID" || -z "$ACCOUNT" ]]; then
+          echo "No R2 credentials here: $MODE of $KEY skipped."
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        for tool in aws zstd tar; do
+          if ! command -v "$tool" > /dev/null; then
+            echo "::notice::No $tool on this runner: $MODE of $KEY skipped."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+        done
+        echo "enabled=true" >> "$GITHUB_OUTPUT"
+        endpoint="https://$ACCOUNT.r2.cloudflarestorage.com"
+        object="$PREFIX$GITHUB_REPOSITORY/$KEY.tar.zst"
+        temp="$RUNNER_TEMP"
+        command -v cygpath > /dev/null && temp="$(cygpath -m "$temp")" # D:/a/_temp on Windows
+        archive="$temp/r2-output-cache-$KEY.tar.zst"
+        s3() { aws --endpoint-url "$endpoint" --only-show-errors "$@"; }
+        start=$SECONDS
+
+        if [[ "$MODE" == restore ]]; then
+          if ! s3 s3api head-object --bucket "$BUCKET" --key "$object" > /dev/null 2>&1; then
+            echo "Miss: $KEY"
+            exit 0
+          fi
+          if ! s3 s3 cp "s3://$BUCKET/$object" "$archive"; then
+            echo "::warning::$KEY could not be downloaded; building without it."
+            exit 0
+          fi
+          # Paths are stored as given (absolute for `~/`), so they land where they were.
+          if ! zstd -dc "$archive" | tar -xPf -; then
+            echo "::warning::$KEY could not be unpacked; building without it."
+            rm -f "$archive"
+            exit 0
+          fi
+          echo "Hit: $KEY ($(( $(wc -c < "$archive") / 1048576 )) MiB, $(( SECONDS - start )) s)"
+          rm -f "$archive"
+          echo "hit=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        # Save: the key names its inputs exactly, so an object already there holds the same
+        # outputs and is left alone.
+        if s3 s3api head-object --bucket "$BUCKET" --key "$object" > /dev/null 2>&1; then
+          echo "$KEY is stored already."
+          exit 0
+        fi
+        files=()
+        shopt -s nullglob
+        while IFS= read -r line; do
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          [[ -n "$line" ]] || continue
+          [[ "${line:0:1}" == "~" && "${line:1:1}" == / ]] && line="$HOME/${line:2}"
+          # Unquoted on purpose: globs expand here.
+          # shellcheck disable=SC2206
+          matched=($line)
+          for m in "${matched[@]}"; do [[ -e "$m" ]] && files+=("$m"); done
+        done <<< "$PATHS"
+        if [[ ${#files[@]} -eq 0 ]]; then
+          echo "::warning::Nothing to save under $KEY."
+          exit 0
+        fi
+        tar -cPf - "${files[@]}" | zstd -T0 -3 -q -o "$archive"
+        s3 s3 cp "$archive" "s3://$BUCKET/$object" || echo "::warning::$KEY could not be uploaded."
+        echo "Saved $KEY ($(( $(wc -c < "$archive") / 1048576 )) MiB, $(( SECONDS - start )) s)"
+        rm -f "$archive"
