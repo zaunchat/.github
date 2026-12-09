@@ -4,7 +4,7 @@ description: >-
   optionally the manifests and Cargo.lock set to it.
 inputs:
   mode:
-    description: dev or stable
+    description: dev, stable, or set (write `version` as given; for build jobs)
     required: true
   tag-prefix:
     description: The product's tag prefix (v, zaun-v, zreg-v)
@@ -18,7 +18,7 @@ inputs:
     description: "stable: patch, minor or major"
     default: patch
   version:
-    description: "stable: an exact X.Y.Z (overrides bump)"
+    description: "stable: an exact X.Y.Z (overrides bump); set: the version to write"
     default: ""
   dev-number:
     description: "dev: the build number (default: the workflow's run number)"

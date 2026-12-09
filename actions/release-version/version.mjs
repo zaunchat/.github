@@ -1,6 +1,7 @@
 // The version a release gets, and (with APPLY=true) the manifests and Cargo.lock set to it.
 //
-//   MODE        dev | stable
+//   MODE        dev | stable | set (set: write VERSION as given, any semver; for the build
+//               jobs of a release whose version an earlier job chose)
 //   TAG_PREFIX  the product's tag prefix: v, zaun-v, zreg-v
 //   FILES       manifests, one per line; the first is the product's version:
 //                 Cargo.toml#workspace.package   [workspace.package] version
@@ -129,7 +130,7 @@ function updateLock(path, named, workspace) {
 // ---- the version --------------------------------------------------------------------------------
 
 const mode = env("MODE");
-if (mode !== "dev" && mode !== "stable") fail("release-version: MODE is dev or stable");
+if (!["dev", "stable", "set"].includes(mode)) fail("release-version: MODE is dev, stable or set");
 const prefix = env("TAG_PREFIX", "v");
 const files = env("FILES")
   .split("\n")
@@ -152,7 +153,10 @@ const stables = tags.filter((t) => !t.v.pre).sort((a, b) => cmp(b.v, a.v));
 const latest = stables[0] ?? null;
 
 let version;
-if (mode === "stable") {
+if (mode === "set") {
+  version = env("VERSION").replace(/^v/, "");
+  if (!parse(version)) fail(`release-version: "${version}" is not a version`);
+} else if (mode === "stable") {
   const wanted = env("VERSION").replace(/^v/, "");
   if (wanted) {
     const v = parse(wanted);
@@ -178,7 +182,7 @@ if (mode === "stable") {
   version = `${text(base)}-dev.${n}`;
 }
 const tag = `${prefix}${version}`;
-if (tags.some((t) => t.tag === tag)) fail(`release-version: the tag ${tag} already exists`);
+if (mode !== "set" && tags.some((t) => t.tag === tag)) fail(`release-version: the tag ${tag} already exists`);
 
 if (env("APPLY") === "true") {
   const named = new Map();
