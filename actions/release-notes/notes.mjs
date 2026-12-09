@@ -182,6 +182,8 @@ async function askModel(account, token, model) {
     } catch (e) {
       last = e;
       console.log(`::warning::Workers AI ${model}, attempt ${attempt}: ${e.message}`);
+      // An empty answer usually repeats (the model spent its budget reasoning): try the next model.
+      if (/too short/.test(e.message)) break;
       if (attempt < 2) await new Promise((ok) => setTimeout(ok, 5000));
     }
   }
