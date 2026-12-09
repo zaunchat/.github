@@ -67,3 +67,26 @@ Models are tried in order: `@cf/deepseek-ai/deepseek-v4.1-flash-1017`, then
 - `CLOUDFLARE_AI_TOKEN`: an organization **secret**, a Cloudflare API token made from the
   "Workers AI" template (Workers AI Read and Edit) on that account: Cloudflare dashboard →
   My Profile → API Tokens → Create Token.
+
+## `rust-cache-r2`
+
+sccache with Cloudflare R2 (bucket `zaunchat-ci-cache`) as its storage, shared by every job,
+run and repository. The bucket's lifecycle rule deletes each object 7 days after it was
+written (an entry still in use is written again on its next miss), and aborts unfinished
+uploads after a day, so nothing stale stays. It also turns off debug info and incremental
+builds for CI (smaller entries, faster builds). Without credentials it does nothing.
+
+```yaml
+- uses: zaunchat/.github/actions/rust-cache-r2@<sha> # master
+  with:
+    account-id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    access-key-id: ${{ secrets.R2_CACHE_ACCESS_KEY_ID }}
+    secret-access-key: ${{ secrets.R2_CACHE_SECRET_ACCESS_KEY }}
+```
+
+Use it instead of `Swatinem/rust-cache` (not both: the target directory would be cached
+twice). Never in a job that holds signing keys or other release secrets: pull requests from
+the same repository can write to the cache.
+
+Credentials: an R2 API token with Object Read & Write on `zaunchat-ci-cache` only, as the
+organization secrets `R2_CACHE_ACCESS_KEY_ID` and `R2_CACHE_SECRET_ACCESS_KEY`.

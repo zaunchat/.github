@@ -1,0 +1,68 @@
+name: Rust cache on R2
+description: >-
+  sccache with Cloudflare R2 as its storage: compiled crates are shared between jobs, runs and
+  repositories. The bucket deletes every object 7 days after it was written (an entry still in
+  use is simply written again), so nothing stale stays. Without credentials (a fork's pull
+  request, Dependabot) it does nothing and the job builds without a cache.
+inputs:
+  account-id:
+    description: The Cloudflare account (vars.CLOUDFLARE_ACCOUNT_ID)
+    required: true
+  access-key-id:
+    description: R2 access key id (secrets.R2_CACHE_ACCESS_KEY_ID)
+    default: ""
+  secret-access-key:
+    description: R2 secret access key (secrets.R2_CACHE_SECRET_ACCESS_KEY)
+    default: ""
+  bucket:
+    description: The R2 bucket
+    default: zaunchat-ci-cache
+  prefix:
+    description: Key prefix inside the bucket (shared by every repository, so common crates are stored once)
+    default: sccache/
+outputs:
+  enabled:
+    description: true when sccache is on
+    value: ${{ steps.on.outputs.enabled }}
+runs:
+  using: composite
+  steps:
+    - if: inputs.secret-access-key != '' && inputs.access-key-id != '' && inputs.account-id != ''
+      uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      with:
+        version: v0.20.1
+    - id: on
+      shell: bash
+      env:
+        ACCOUNT: ${{ inputs.account-id }}
+        KEY_ID: ${{ inputs.access-key-id }}
+        SECRET: ${{ inputs.secret-access-key }}
+        BUCKET: ${{ inputs.bucket }}
+        PREFIX: ${{ inputs.prefix }}
+      run: |
+        set -euo pipefail
+        # Without debug info objects are about half the size and build faster; backtraces
+        # still name the functions. Incremental builds can't be cached.
+        {
+          echo "CARGO_INCREMENTAL=0"
+          echo "CARGO_PROFILE_DEV_DEBUG=0"
+          echo "CARGO_PROFILE_TEST_DEBUG=0"
+        } >> "$GITHUB_ENV"
+        if [[ -z "$SECRET" || -z "$KEY_ID" || -z "$ACCOUNT" ]]; then
+          echo "::notice::No R2 credentials here: building without the shared cache."
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        {
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_BUCKET=$BUCKET"
+          echo "SCCACHE_ENDPOINT=https://$ACCOUNT.r2.cloudflarestorage.com"
+          echo "SCCACHE_REGION=auto"
+          echo "SCCACHE_S3_KEY_PREFIX=$PREFIX"
+          echo "SCCACHE_S3_USE_SSL=true"
+          # A cache that can't be reached must not fail the build.
+          echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1"
+          echo "AWS_ACCESS_KEY_ID=$KEY_ID"
+          echo "AWS_SECRET_ACCESS_KEY=$SECRET"
+        } >> "$GITHUB_ENV"
+        echo "enabled=true" >> "$GITHUB_OUTPUT"
