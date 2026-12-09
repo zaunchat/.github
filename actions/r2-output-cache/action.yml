@@ -87,15 +87,26 @@ runs:
         temp="$RUNNER_TEMP"
         command -v cygpath > /dev/null && temp="$(cygpath -m "$temp")" # D:/a/_temp on Windows
         archive="$temp/r2-output-cache-$KEY.tar.zst"
-        s3() { aws --endpoint-url "$endpoint" --only-show-errors "$@"; }
+        copy() { aws --endpoint-url "$endpoint" s3 cp --only-show-errors "$@"; }
+        # 0: stored, 1: not stored, 2: R2 could not be asked (said in a warning).
+        stored() {
+          local err
+          if err="$(aws --endpoint-url "$endpoint" s3api head-object --bucket "$BUCKET" --key "$object" 2>&1 > /dev/null)"; then
+            return 0
+          elif [[ "$err" == *"Not Found"* || "$err" == *404* ]]; then
+            return 1
+          fi
+          echo "::warning::R2 could not be asked for $KEY: ${err//$'\n'/ }"
+          return 2
+        }
         start=$SECONDS
 
         if [[ "$MODE" == restore ]]; then
-          if ! s3 s3api head-object --bucket "$BUCKET" --key "$object" > /dev/null 2>&1; then
+          if ! stored; then
             echo "Miss: $KEY"
             exit 0
           fi
-          if ! s3 s3 cp "s3://$BUCKET/$object" "$archive"; then
+          if ! copy "s3://$BUCKET/$object" "$archive"; then
             echo "::warning::$KEY could not be downloaded; building without it."
             exit 0
           fi
@@ -113,8 +124,12 @@ runs:
 
         # Save: the key names its inputs exactly, so an object already there holds the same
         # outputs and is left alone.
-        if s3 s3api head-object --bucket "$BUCKET" --key "$object" > /dev/null 2>&1; then
+        status=0
+        stored || status=$?
+        if [[ $status -eq 0 ]]; then
           echo "$KEY is stored already."
+          exit 0
+        elif [[ $status -eq 2 ]]; then
           exit 0
         fi
         files=()
@@ -134,6 +149,6 @@ runs:
           exit 0
         fi
         tar -cPf - "${files[@]}" | zstd -T0 -3 -q -o "$archive"
-        s3 s3 cp "$archive" "s3://$BUCKET/$object" || echo "::warning::$KEY could not be uploaded."
+        copy "$archive" "s3://$BUCKET/$object" || echo "::warning::$KEY could not be uploaded."
         echo "Saved $KEY ($(( $(wc -c < "$archive") / 1048576 )) MiB, $(( SECONDS - start )) s)"
         rm -f "$archive"
