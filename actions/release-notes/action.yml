@@ -1,0 +1,71 @@
+name: Release notes
+description: >-
+  Release notes for a dev or stable release, written by Cloudflare Workers AI from the commits
+  and changelog lines since the last stable release; a plain list of the changes when the model
+  can't be reached. Needs the checkout's full history and tags (fetch-depth 0).
+inputs:
+  product:
+    description: The product's name (zaun-host, zaun-client, zbot, zreg)
+    required: true
+  version:
+    description: The new version
+    required: true
+  tag:
+    description: Its tag
+    required: true
+  previous:
+    description: The last stable tag (empty for a first release)
+    default: ""
+  channel:
+    description: dev or stable
+    default: stable
+  paths:
+    description: Only commits touching these paths, one per line (a repo with several products)
+    default: ""
+  context:
+    description: Facts the notes must keep (compatibility, install steps)
+    default: ""
+  sha:
+    description: The commit released (default HEAD)
+    default: ""
+  models:
+    description: Workers AI text models, tried in order, comma-separated
+    default: "@cf/deepseek-ai/deepseek-v4.1-flash-1017,@cf/openai/gpt-oss-120b"
+  cloudflare-account-id:
+    description: The Cloudflare account Workers AI runs on
+    default: ""
+  cloudflare-api-token:
+    description: A Cloudflare API token from the Workers AI template
+    default: ""
+  out:
+    description: Where to write the notes (default $RUNNER_TEMP/release-notes.md)
+    default: ""
+outputs:
+  file:
+    description: The notes' file
+    value: ${{ steps.n.outputs.file }}
+  ai:
+    description: true when a model wrote them
+    value: ${{ steps.n.outputs.ai }}
+  model:
+    description: The model that wrote them
+    value: ${{ steps.n.outputs.model }}
+runs:
+  using: composite
+  steps:
+    - id: n
+      shell: bash
+      env:
+        PRODUCT: ${{ inputs.product }}
+        VERSION: ${{ inputs.version }}
+        TAG: ${{ inputs.tag }}
+        PREVIOUS: ${{ inputs.previous }}
+        CHANNEL: ${{ inputs.channel }}
+        PATHS: ${{ inputs.paths }}
+        CONTEXT: ${{ inputs.context }}
+        SHA: ${{ inputs.sha }}
+        MODELS: ${{ inputs.models }}
+        CF_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        CF_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        OUT: ${{ inputs.out }}
+      run: node "$GITHUB_ACTION_PATH/notes.mjs"

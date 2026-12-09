@@ -1,0 +1,59 @@
+name: Release version
+description: >-
+  The version a dev or stable release gets from the product's tags and manifest, and
+  optionally the manifests and Cargo.lock set to it.
+inputs:
+  mode:
+    description: dev or stable
+    required: true
+  tag-prefix:
+    description: The product's tag prefix (v, zaun-v, zreg-v)
+    default: v
+  files:
+    description: >-
+      Manifests, one per line; the first holds the product's version. path#workspace.package or
+      path#package for a Cargo.toml (package by default), or a package.json.
+    required: true
+  bump:
+    description: "stable: patch, minor or major"
+    default: patch
+  version:
+    description: "stable: an exact X.Y.Z (overrides bump)"
+    default: ""
+  dev-number:
+    description: "dev: the build number (default: the workflow's run number)"
+    default: ""
+  lock:
+    description: Cargo.lock to update (default Cargo.lock when present; none to skip)
+    default: ""
+  apply:
+    description: Write the new version into the files
+    default: "false"
+outputs:
+  version:
+    description: The new version (0.8.1, or 0.8.1-dev.42)
+    value: ${{ steps.v.outputs.version }}
+  tag:
+    description: Its tag
+    value: ${{ steps.v.outputs.tag }}
+  previous:
+    description: The latest stable tag before it (empty for a first release)
+    value: ${{ steps.v.outputs.previous }}
+  current:
+    description: The version the first manifest had
+    value: ${{ steps.v.outputs.current }}
+runs:
+  using: composite
+  steps:
+    - id: v
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        TAG_PREFIX: ${{ inputs.tag-prefix }}
+        FILES: ${{ inputs.files }}
+        BUMP: ${{ inputs.bump }}
+        VERSION: ${{ inputs.version }}
+        DEV_NUMBER: ${{ inputs.dev-number }}
+        LOCK: ${{ inputs.lock }}
+        APPLY: ${{ inputs.apply }}
+      run: node "$GITHUB_ACTION_PATH/version.mjs"
