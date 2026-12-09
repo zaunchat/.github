@@ -1,7 +1,7 @@
 name: Rust cache on R2
 description: >-
   sccache with Cloudflare R2 as its storage: compiled crates are shared between jobs, runs and
-  repositories. The bucket deletes every object 3 days after it was written (an entry still in
+  repositories. The bucket deletes every object 7 days after it was written (an entry still in
   use is simply written again), so nothing stale stays. Without credentials (a fork's pull
   request, Dependabot) it does nothing and the job builds without a cache.
 inputs:

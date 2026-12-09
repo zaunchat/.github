@@ -3,7 +3,7 @@ description: >-
   Restores or saves files under one exact key in Cloudflare R2: build outputs whose inputs
   the key names in full (a hash of the sources, the lockfiles, the toolchain). There are no
   fallback keys, so a restore gets the outputs of exactly these inputs or nothing, and the
-  bucket deletes every object 3 days after it was written. Without credentials (a fork's
+  bucket deletes every object 7 days after it was written. Without credentials (a fork's
   pull request, Dependabot) or the AWS CLI it does nothing: restores miss, saves are skipped.
   Never use it where a release artifact is built: pull requests from the same repository can
   write to the bucket.

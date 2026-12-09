@@ -71,7 +71,7 @@ Models are tried in order: `@cf/deepseek-ai/deepseek-v4.1-flash-1017`, then
 ## `rust-cache-r2`
 
 sccache with Cloudflare R2 (bucket `zaunchat-ci-cache`) as its storage, shared by every job,
-run and repository. The bucket's lifecycle rule deletes each object 3 days after it was
+run and repository. The bucket's lifecycle rule deletes each object 7 days after it was
 written (an entry still in use is written again on its next miss), and aborts unfinished
 uploads after a day, so nothing stale stays. It also turns off debug info and incremental
 builds for CI (smaller entries, faster builds). Without credentials it does nothing.
@@ -98,7 +98,7 @@ nothing (there are no fallback keys, so nothing built from other inputs is ever 
 save stores them only when the key is new. Make the key name every input of the outputs (a
 `hashFiles(…)` of the sources, lockfiles and toolchain file, the runner's OS and architecture,
 and the workflow file when it holds the build commands). The bucket's lifecycle rule deletes
-each object 3 days after it was written. Objects live under `outputs/<owner>/<repo>/`.
+each object 7 days after it was written. Objects live under `outputs/<owner>/<repo>/`.
 
 ```yaml
 - id: wasm
