@@ -106,17 +106,19 @@ runs:
             echo "Miss: $KEY"
             exit 0
           fi
+          fetched=$SECONDS
           if ! copy "s3://$BUCKET/$object" "$archive"; then
             echo "::warning::$KEY could not be downloaded; building without it."
             exit 0
           fi
+          unpacked=$SECONDS
           # Paths are stored as given (absolute for `~/`), so they land where they were.
           if ! zstd -dc "$archive" | tar -xPf -; then
             echo "::warning::$KEY could not be unpacked; building without it."
             rm -f "$archive"
             exit 0
           fi
-          echo "Hit: $KEY ($(( $(wc -c < "$archive") / 1048576 )) MiB, $(( SECONDS - start )) s)"
+          echo "Hit: $KEY ($(( $(wc -c < "$archive") / 1048576 )) MiB; asked $(( fetched - start )) s, downloaded $(( unpacked - fetched )) s, unpacked $(( SECONDS - unpacked )) s)"
           rm -f "$archive"
           echo "hit=true" >> "$GITHUB_OUTPUT"
           exit 0
