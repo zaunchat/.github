@@ -11,6 +11,8 @@ set -euo pipefail
 
 : "${WORK:?}" "${GITHUB_OUTPUT:?}" "${GITHUB_STEP_SUMMARY:?}"
 mkdir -p "$WORK"
+# Plain text: cargo update's lines go into the commit message.
+export CARGO_TERM_COLOR=never
 # Cargo.lock as the repository names it (sources/Cargo.lock).
 lock="$(git rev-parse --show-prefix 2> /dev/null || true)Cargo.lock"
 [[ -f Cargo.lock ]] || { echo "::error::No Cargo.lock in $PWD"; exit 1; }
@@ -119,13 +121,14 @@ if git diff --quiet -- Cargo.lock; then changed=false; else changed=true; fi
 out changed "$changed"
 out unfixed "$unfixed"
 
-# The commit message: one crate in the subject, or all of them when they fit.
+# The commit message: every crate in the subject when they fit, or the first and how many more
+# (all of them in the body).
 if [[ "$fixed" -gt 0 ]]; then
   joined=$(paste -sd, "$WORK/fixed" | sed 's/,/, /g')
   if [[ "$fixed" -eq 1 || ${#joined} -le 60 ]]; then
     subject="fix(deps): $joined"
   else
-    subject="fix(deps): $fixed yanked crates updated"
+    subject="fix(deps): $(head -n 1 "$WORK/fixed") and $((fixed - 1)) more"
   fi
   {
     echo "$subject"
@@ -134,10 +137,12 @@ if [[ "$fixed" -gt 0 ]]; then
       sed 's/^/- /' "$WORK/fixed"
       echo
     fi
-    echo "cargo update moved Cargo.lock off the yanked versions:"
-    echo
-    grep -E '^ *(Updating|Downgrading|Adding|Removing) ' "$WORK/update.log" \
-      | grep -v 'crates.io index' | sed 's/^ */    /' || true
+    if grep -E '^ *(Updating|Downgrading|Adding|Removing) ' "$WORK/update.log" \
+        | grep -v 'crates.io index' | sed 's/^ */    /' > "$WORK/moves"; then
+      echo "cargo update:"
+      echo
+      cat "$WORK/moves"
+    fi
   } > "$WORK/message"
 fi
 
