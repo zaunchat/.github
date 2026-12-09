@@ -1,0 +1,48 @@
+name: Fix yanked crates
+description: >-
+  Finds the yanked crates in a Cargo.lock with cargo deny and moves each off its yanked version
+  with `cargo update -p <name>@<version>`, leaving the change in the working tree for the
+  caller's checks and fix-yanked/commit. Writes a job summary; a crate that can't move is an
+  error annotation and counts in `unfixed`.
+inputs:
+  path:
+    description: The directory that holds Cargo.lock (and the workspace's Cargo.toml)
+    default: "."
+  deny-args:
+    description: >-
+      cargo deny's graph flags. Every member and feature by default, so a yanked crate any
+      build can reach is found; the directory's deny.toml (its targets, its ignore list) applies.
+    default: --workspace --all-features
+  deny-toolchain:
+    description: >-
+      The toolchain cargo deny reads `cargo metadata` with (stable: the runner's, so nothing
+      is installed when nothing is yanked). Empty for the directory's own rust-toolchain.toml.
+    default: stable
+outputs:
+  found:
+    description: How many yanked crates Cargo.lock had
+    value: ${{ steps.fix.outputs.found }}
+  changed:
+    description: true when Cargo.lock changed
+    value: ${{ steps.fix.outputs.changed }}
+  unfixed:
+    description: How many yanked crates are still in Cargo.lock
+    value: ${{ steps.fix.outputs.unfixed }}
+  message-file:
+    description: The commit message, when changed is true
+    value: ${{ steps.fix.outputs.message-file }}
+runs:
+  using: composite
+  steps:
+    - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      with:
+        tool: cargo-deny@0.22.2
+    - id: fix
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        DENY_ARGS: ${{ inputs.deny-args }}
+        DENY_TOOLCHAIN: ${{ inputs.deny-toolchain }}
+        WORK: ${{ runner.temp }}/fix-yanked
+        ACTION_PATH: ${{ github.action_path }}
+      run: '"$ACTION_PATH/fix.sh"'

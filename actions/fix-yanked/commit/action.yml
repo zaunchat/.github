@@ -1,0 +1,62 @@
+name: Commit a yanked-crate fix
+description: >-
+  Commits the Cargo.lock that fix-yanked changed (once the caller's checks passed) as
+  github-actions[bot], pushes it to the branch the workflow runs on, and starts the workflows
+  that a push would have started (a push made with GITHUB_TOKEN starts none). Never forces: if
+  the branch moved since the run began, nothing is pushed and the step fails (the next run tries
+  again). The job needs contents: write, and actions: write to start workflows.
+inputs:
+  lockfile:
+    description: The Cargo.lock to commit, from the repository's root
+    default: Cargo.lock
+  message-file:
+    description: fix-yanked's message-file output
+    required: true
+  workflows:
+    description: Workflow files to start on the branch after the push, one per line (CI, so the commit gets a green run)
+    default: ci.yml
+  dry-run:
+    description: Commit locally and show it; push and start nothing
+    default: "false"
+  token:
+    description: Token that pushes and starts the workflows
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        LOCKFILE: ${{ inputs.lockfile }}
+        MESSAGE: ${{ inputs.message-file }}
+        WORKFLOWS: ${{ inputs.workflows }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        if [[ "$GITHUB_REF" != refs/heads/* ]]; then
+          echo "::error::Runs on a branch, not $GITHUB_REF."
+          exit 1
+        fi
+        branch="${GITHUB_REF#refs/heads/}"
+        git add -- "$LOCKFILE"
+        git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet --file "$MESSAGE"
+        git show --stat HEAD
+        if [[ "$DRY_RUN" == true ]]; then
+          echo "Dry run: the commit above is not pushed." | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+        if ! git -c "http.https://github.com/.extraheader=$auth" \
+            push "https://github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/$branch"; then
+          echo "::error::$branch moved since this run began (or the push was refused), so the fix is not pushed. The next run tries again."
+          exit 1
+        fi
+        sha="$(git rev-parse HEAD)"
+        echo "Pushed [${sha:0:7}]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$sha) to \`$branch\`." >> "$GITHUB_STEP_SUMMARY"
+        while IFS= read -r workflow; do
+          [[ -n "$workflow" ]] || continue
+          gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref "$branch"
+          echo "Started \`$workflow\` on \`$branch\`." >> "$GITHUB_STEP_SUMMARY"
+        done <<< "$WORKFLOWS"
