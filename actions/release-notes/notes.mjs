@@ -167,7 +167,8 @@ async function askModel(account, token, model) {
             { role: "system", content: SYSTEM },
             { role: "user", content: prompt() },
           ],
-          max_tokens: 4096,
+          // Reasoning models spend part of this thinking; too little and the answer comes back empty.
+          max_tokens: 16384,
           temperature: 0.2,
         }),
         signal: AbortSignal.timeout(150_000),
